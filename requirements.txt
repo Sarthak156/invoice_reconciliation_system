@@ -8,3 +8,4 @@ reportlab>=4.0,<5.0          # optional formatted PDF report
 
 # Development / testing
 pytest>=8.0
+gunicorn>=22.0
