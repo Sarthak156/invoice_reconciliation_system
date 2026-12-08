@@ -1,0 +1,19 @@
+{% extends "base.html" %}
+{% block title %}{{ title }} · Invoice Reconciliation{% endblock %}
+{% block crumb %}Error {{ code }}{% endblock %}
+{% block page_name %}{{ title }}{% endblock %}
+
+{% block content %}
+<section class="card" style="max-width:720px; margin:40px auto; text-align:center">
+  <div class="bubble" style="width:56px;height:56px;margin:0 auto 14px;border-radius:14px;display:grid;place-items:center;background:var(--orange-050);color:var(--orange-700)">
+    <svg class="icon icon-lg"><use href="#i-alert"/></svg>
+  </div>
+  <h1 style="font-size:1.35rem">{{ title }}</h1>
+  <p class="muted">{{ message }}</p>
+  <p class="tiny muted">Reference: HTTP {{ code }}</p>
+  <div class="row" style="justify-content:center">
+    <a class="btn btn-primary" href="{{ url_for('main.index') }}">Back to overview</a>
+    <a class="btn btn-light" href="{{ url_for('uploads.upload') }}">Upload files</a>
+  </div>
+</section>
+{% endblock %}

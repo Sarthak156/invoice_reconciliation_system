@@ -1,0 +1,154 @@
+{% extends "base.html" %}
+{% block title %}Reconciliation setup · Invoice Reconciliation{% endblock %}
+{% block crumb %}Step 4 of 4{% endblock %}
+{% block page_name %}Reconciliation setup{% endblock %}
+
+{% block content %}
+<div class="page-head">
+  <h1>Reconciliation rules</h1>
+  <p class="lede">
+    These settings are stored with the run and shown in every export, so a reviewer can see
+    exactly which rules produced the results. The defaults follow the documented policy.
+  </p>
+</div>
+
+<form method="post" action="{{ url_for('reconciliation.run') }}" data-processing="true">
+  <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+  <div class="grid grid-sidebar">
+    <div class="stack">
+      <section class="card">
+        <h3>Monetary tolerance</h3>
+        <div class="field">
+          <label for="tolerance">Tolerance amount</label>
+          <input type="text" id="tolerance" name="tolerance" inputmode="decimal"
+                 value="{{ config.tolerance | money }}" placeholder="0.00">
+          <p class="help">
+            An invoice counts as PAID when the allocated payments differ from the invoice amount
+            by no more than this value. <code>0.00</code> means an exact match is required
+            (recommended). Use a small positive value only to absorb documented rounding
+            differences in your source systems, never to hide real gaps.
+          </p>
+        </div>
+      </section>
+
+      <section class="card">
+        <h3>Duplicate handling policy</h3>
+        <p class="help" style="margin-top:-4px">
+          A <strong>confirmed duplicate</strong> (the same transaction ID appearing twice) is always
+          excluded from reconciled totals, whichever option you choose. This setting only controls
+          <strong>suspected duplicates</strong>: rows with the same invoice reference, vendor,
+          amount and date but different transaction IDs.
+        </p>
+        <div class="radio-row">
+          <label class="radio-card">
+            <input type="radio" name="potential_duplicate_policy" value="hold"
+                   {{ 'checked' if config.potential_duplicate_policy == 'hold' else '' }}>
+            <span>
+              <strong>Hold for review (default)</strong>
+              <span>Suspected duplicates are kept out of the totals and the affected invoice is
+                    marked REVIEW REQUIRED.</span>
+            </span>
+          </label>
+          <label class="radio-card">
+            <input type="radio" name="potential_duplicate_policy" value="include"
+                   {{ 'checked' if config.potential_duplicate_policy == 'include' else '' }}>
+            <span>
+              <strong>Count them, but flag</strong>
+              <span>Suspected duplicates are counted and every affected row keeps a
+                    "suspected duplicate" note.</span>
+            </span>
+          </label>
+        </div>
+      </section>
+
+      <section class="card">
+        <h3>Matching and classification options</h3>
+        <label class="check">
+          <input type="checkbox" name="vendor_check" {{ 'checked' if config.vendor_check }}>
+          <span class="check-body">
+            <strong>Check vendor consistency</strong>
+            <span>Compare the payment vendor with the invoice vendor after the reference has
+                  already matched. Disabling this only skips the check; it never creates a match.</span>
+          </span>
+        </label>
+        <label class="check">
+          <input type="checkbox" name="hold_vendor_mismatch" {{ 'checked' if config.hold_vendor_mismatch }}>
+          <span class="check-body">
+            <strong>Hold payments with a vendor mismatch</strong>
+            <span>Such a payment is not allocated and the invoice is marked REVIEW REQUIRED.
+                  Uncheck to allocate it anyway with a visible note.</span>
+          </span>
+        </label>
+        <label class="check">
+          <input type="checkbox" name="flag_payment_before_invoice" {{ 'checked' if config.flag_payment_before_invoice }}>
+          <span class="check-body">
+            <strong>Flag payments dated before the invoice</strong>
+            <span>Advisory exception only; it does not change the settlement status.</span>
+          </span>
+        </label>
+        <label class="check">
+          <input type="checkbox" name="dayfirst" {{ 'checked' if config.dayfirst }}>
+          <span class="check-body">
+            <strong>Ambiguous dates are day-first (DD/MM/YYYY)</strong>
+            <span>Enable for Indian/European date formats. ISO dates (YYYY-MM-DD) are always read
+                  correctly regardless of this setting.</span>
+          </span>
+        </label>
+      </section>
+    </div>
+
+    <div class="stack">
+      <section class="card">
+        <h3>Ready to reconcile</h3>
+        <div class="meta-grid mb-2">
+          <div class="meta-item">
+            <div class="k">Invoices</div>
+            <div class="v">{{ state.invoice_file.rows | thousands }} rows</div>
+            <div class="tiny muted" style="word-break:break-word">{{ state.invoice_file.filename }}</div>
+          </div>
+          <div class="meta-item">
+            <div class="k">Payments</div>
+            <div class="v">{{ state.payment_file.rows | thousands }} rows</div>
+            <div class="tiny muted" style="word-break:break-word">{{ state.payment_file.filename }}</div>
+          </div>
+        </div>
+        <div class="tiny muted mb-2">
+          <div>Invoice mapping: {% for k, v in state.invoice_mapping.items() %}<span class="code-tag">{{ k }} → {{ v }}</span>{% endfor %}</div>
+          <div class="mt-1">Payment mapping: {% for k, v in state.payment_mapping.items() %}<span class="code-tag">{{ k }} → {{ v }}</span>{% endfor %}</div>
+        </div>
+        <div class="progress" aria-hidden="true"><div class="bar"></div></div>
+        <button class="btn btn-accent btn-block btn-lg" type="submit">
+          <svg class="icon"><use href="#i-chart"/></svg> Run reconciliation
+        </button>
+        <p class="tiny muted mt-2 mb-0">
+          Running creates a new result set and discards any previous one, so the dashboard and
+          downloads always describe the files currently uploaded.
+        </p>
+      </section>
+
+      <section class="card">
+        <h3>Status definitions used</h3>
+        <table class="data" style="font-size:.82rem">
+          <tbody>
+            <tr><td><span class="badge badge-paid">PAID</span></td>
+                <td>Allocated payments equal the invoice amount within tolerance.</td></tr>
+            <tr><td><span class="badge badge-partial">PARTIALLY PAID</span></td>
+                <td>Allocated payments are below the invoice amount beyond tolerance.</td></tr>
+            <tr><td><span class="badge badge-unpaid">UNPAID</span></td>
+                <td>No eligible payment is allocated and nothing is held.</td></tr>
+            <tr><td><span class="badge badge-overpaid">OVERPAID</span></td>
+                <td>Allocated payments exceed the invoice amount beyond tolerance.</td></tr>
+            <tr><td><span class="badge badge-review">REVIEW REQUIRED</span></td>
+                <td>An exception is open: invalid fields, duplicate invoice ID, or a payment held
+                    back for vendor mismatch / suspected duplication.</td></tr>
+          </tbody>
+        </table>
+        <p class="tiny muted mt-2 mb-0">
+          REVIEW REQUIRED always wins over a status computed from partial information, and such an
+          invoice is never presented as settled.
+        </p>
+      </section>
+    </div>
+  </div>
+</form>
+{% endblock %}

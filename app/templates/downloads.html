@@ -1,0 +1,89 @@
+{% extends "base.html" %}
+{% block title %}Download reports · Invoice Reconciliation{% endblock %}
+{% block crumb %}Exports{% endblock %}
+{% block page_name %}Download reconciliation reports{% endblock %}
+
+{% block content %}
+<div class="page-head">
+  <h1>Download reports</h1>
+  <p class="lede">
+    Every file below is generated on click from the stored result of the latest run
+    (<span class="mono">{{ result.run_id }}</span>, {{ result.created_at }}), using
+    <strong>{{ result.invoice_file.filename }}</strong> and <strong>{{ result.payment_file.filename }}</strong>.
+    Starting a new reconciliation invalidates these links, so a download can never mix two runs.
+  </p>
+</div>
+
+<section class="section">
+  <div class="grid grid-2">
+    {% for artifact in artifacts %}
+      <div class="card">
+        <div class="card-head">
+          <div>
+            <h3 class="mono" style="font-size:.95rem">{{ artifact.filename }}</h3>
+            <p class="sub">{{ artifact.description }}</p>
+          </div>
+          {% if artifact.count is not none %}
+            <span class="badge badge-info no-dot">{{ artifact.count | thousands }} rows</span>
+          {% endif %}
+        </div>
+        {% if artifact.key == 'reconciliation_report' and not pdf_available %}
+          <div class="notice warn">
+            <svg class="icon"><use href="#i-alert"/></svg>
+            <div>The PDF report needs the optional <code>reportlab</code> package. Install it with
+              <code>pip install reportlab</code> or use the CSV reports.</div>
+          </div>
+        {% else %}
+          <a class="btn btn-primary"
+             href="{{ url_for('exports.download', artifact=artifact.key, run=result.run_id) }}">
+            <svg class="icon"><use href="#i-download"/></svg> Download {{ artifact.filename.split('.')[-1] | upper }}
+          </a>
+        {% endif %}
+      </div>
+    {% endfor %}
+  </div>
+</section>
+
+<section class="section">
+  <div class="grid grid-2">
+    <div class="card">
+      <h3>What is in each file</h3>
+      <ul class="small muted" style="margin-bottom:0">
+        <li><strong>invoice_reconciliation.csv</strong> - one row per invoice: amount, paid,
+            outstanding, overpaid, held, matched transaction count, status, exception codes and notes.</li>
+        <li><strong>payment_reconciliation.csv</strong> - one row per payment: matched invoice,
+            matching status, whether it was counted in the totals, duplicate flag and notes.</li>
+        <li><strong>unmatched_payments.csv</strong> - payments with no confident match
+            (duplicates appear in the duplicate file instead, so nothing is counted twice).</li>
+        <li><strong>duplicate_payments.csv</strong> - confirmed versus suspected duplicates with
+            the reason and the duplicate group key.</li>
+        <li><strong>reconciliation_summary.csv</strong> - every KPI with its definition, status
+            counts, monetary totals and the run configuration.</li>
+        <li><strong>reconciliation_report.pdf</strong> - printable summary with the method and
+            exception counts (optional dependency).</li>
+      </ul>
+    </div>
+    <div class="card">
+      <h3>Run configuration recorded in the exports</h3>
+      <table class="data" style="font-size:.85rem">
+        <tbody>
+          {% for key, value in result.config.items() %}
+            <tr><td class="mono small">{{ key }}</td><td>{{ value }}</td></tr>
+          {% endfor %}
+          <tr><td class="mono small">run_id</td><td class="mono">{{ result.run_id }}</td></tr>
+          <tr><td class="mono small">created_at</td><td>{{ result.created_at }}</td></tr>
+        </tbody>
+      </table>
+      <p class="tiny muted mt-2 mb-0">
+        Exports contain the invoice and payment values you uploaded. Keep them in a safe place:
+        this application deletes its temporary copies when the session is cleared or expires.
+      </p>
+    </div>
+  </div>
+</section>
+
+<div class="row row-end">
+  <a class="btn btn-light" href="{{ url_for('reconciliation.dashboard') }}">Back to dashboard</a>
+  <a class="btn btn-light" href="{{ url_for('uploads.upload') }}">Start a new reconciliation</a>
+</div>
+{% endblock %}

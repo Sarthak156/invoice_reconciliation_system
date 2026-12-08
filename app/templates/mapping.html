@@ -1,0 +1,100 @@
+{% extends "base.html" %}
+{% block title %}Column mapping · Invoice Reconciliation{% endblock %}
+{% block crumb %}Step 3 of 4{% endblock %}
+{% block page_name %}Column mapping{% endblock %}
+
+{% block content %}
+<div class="page-head">
+  <h1>Map CSV columns to reconciliation fields</h1>
+  <p class="lede">
+    Different accounting exports name the same thing differently. Choose which column in each
+    file supplies each field. Suggestions were pre-selected from your header names - check them
+    and correct anything that looks wrong before continuing.
+  </p>
+</div>
+
+{% for block in blocks %}
+<form method="post" action="{{ url_for('uploads.save_mapping', kind=block.kind) }}">
+  <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+  <section class="card section">
+    <div class="card-head">
+      <div>
+        <h3 style="text-transform:capitalize">{{ block.label }} file</h3>
+        <p class="sub">{{ block.meta.filename }} · {{ block.meta.rows | thousands }} rows ·
+          columns: <span class="mono">{{ block.meta.columns | join(', ') }}</span></p>
+      </div>
+      {% if block.errors %}
+        <span class="badge badge-unpaid">{{ block.errors | length }} issue(s)</span>
+      {% elif block.saved %}
+        <span class="badge badge-paid">Mapping saved</span>
+      {% else %}
+        <span class="badge badge-neutral">Not mapped</span>
+      {% endif %}
+    </div>
+
+    {% if block.errors %}
+      <div class="alert alert-error mb-2">
+        <svg class="icon"><use href="#i-alert"/></svg>
+        <div>
+          {% for error in block.errors %}<div>{{ error }}</div>{% endfor %}
+        </div>
+      </div>
+    {% endif %}
+
+    <div class="grid grid-2">
+      {% for field in block.fields %}
+        <div class="field">
+          <label for="{{ block.kind }}_{{ field.key }}">
+            {{ field.label }}{% if field.required %}<span class="req" title="Required">*</span>{% endif %}
+          </label>
+          <select id="{{ block.kind }}_{{ field.key }}" name="{{ field.key }}">
+            <option value="">— not mapped —</option>
+            {% for column in block.meta.columns %}
+              <option value="{{ column }}"
+                {{ 'selected' if block.saved.get(field.key) == column else '' }}>
+                {{ column }}
+              </option>
+            {% endfor %}
+          </select>
+          <p class="help">{{ field.help_text }}</p>
+        </div>
+      {% endfor %}
+    </div>
+
+    <div class="card-foot row">
+      <span class="tiny muted">
+        <span class="req">*</span> Required field. One CSV column may be mapped to only one field.
+      </span>
+      <div class="spacer"></div>
+      <button class="btn btn-primary" type="submit">
+        <svg class="icon"><use href="#i-check"/></svg> Save {{ block.label }} mapping
+      </button>
+    </div>
+  </section>
+</form>
+{% endfor %}
+
+<section class="card">
+  <h3>How matching uses these columns</h3>
+  <ul class="small muted" style="margin-bottom:0">
+    <li><strong>Invoice reference → Invoice ID</strong> is the only association rule. The comparison
+        ignores upper/lower case and surrounding/inner extra spaces, but never uses "similar" names.</li>
+    <li><strong>Vendor</strong> is used only as a consistency check on an already matched payment.
+        A vendor conflict holds the payment for review.</li>
+    <li><strong>Transaction ID</strong> drives confirmed duplicate detection. Without it, only
+        suspected duplicates (same reference, vendor, amount and date) can be detected.</li>
+    <li><strong>Dates</strong> are used for duplicate detection and for the advisory
+        "payment dated before the invoice" warning.</li>
+    <li>Identifiers are kept as text: leading zeros such as <code>INV-0007</code> are preserved.</li>
+  </ul>
+</section>
+
+<div class="row row-end mt-2">
+  <a class="btn btn-light" href="{{ url_for('uploads.preview') }}">Back: preview</a>
+  {% if has_mapping %}
+    <a class="btn btn-primary btn-lg" href="{{ url_for('reconciliation.configure') }}">
+      Continue: reconciliation setup <svg class="icon"><use href="#i-arrow-right"/></svg>
+    </a>
+  {% endif %}
+</div>
+{% endblock %}

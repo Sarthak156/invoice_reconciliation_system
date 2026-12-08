@@ -1,0 +1,324 @@
+{% extends "base.html" %}
+{% block title %}Dashboard · Invoice Reconciliation{% endblock %}
+{% block crumb %}Reconciliation results{% endblock %}
+{% block page_name %}Reconciliation dashboard{% endblock %}
+
+{% macro status_badge(status) -%}
+  {% set cls = {'PAID': 'badge-paid', 'PARTIALLY PAID': 'badge-partial', 'UNPAID': 'badge-unpaid',
+                'OVERPAID': 'badge-overpaid', 'REVIEW REQUIRED': 'badge-review'}.get(status, 'badge-neutral') %}
+  <span class="badge {{ cls }}">{{ status }}</span>
+{%- endmacro %}
+
+{% block content %}
+<div class="page-head">
+  <h1>Reconciliation dashboard</h1>
+  <p class="lede">
+    Run <span class="mono">{{ result.run_id }}</span> · {{ result.created_at }} ·
+    invoices <strong>{{ result.invoice_file.filename }}</strong> ({{ result.invoice_file.rows | thousands }} rows) ·
+    payments <strong>{{ result.payment_file.filename }}</strong> ({{ result.payment_file.rows | thousands }} rows) ·
+    tolerance {{ kpis.tolerance | money }} · duplicate policy {{ summary.duplicate_summary.policy }}
+  </p>
+</div>
+
+<!-- ============================ Volume KPIs ============================ -->
+<section class="section">
+  <div class="section-head">
+    <h2>Volume and value</h2>
+    <p class="hint">Counted from the current uploads only.</p>
+  </div>
+  <div class="kpi-grid">
+    <div class="kpi tone-navy">
+      <div class="label">Invoice records</div>
+      <div class="value">{{ kpis.total_invoice_records | thousands }}</div>
+      <div class="note">Rows in the invoice file</div>
+    </div>
+    <div class="kpi tone-teal">
+      <div class="label">Payment records</div>
+      <div class="value">{{ kpis.total_payment_records | thousands }}</div>
+      <div class="note">Rows in the payment file</div>
+    </div>
+    <div class="kpi tone-navy">
+      <div class="label">Total invoice value</div>
+      <div class="value small">{{ kpis.total_invoice_value | money }}</div>
+      <div class="note">Valid invoice amounts</div>
+    </div>
+    <div class="kpi tone-teal">
+      <div class="label">Eligible payment value</div>
+      <div class="value small">{{ kpis.total_eligible_payment_value | money }}</div>
+      <div class="note">Allocated after duplicate policy</div>
+    </div>
+  </div>
+</section>
+
+<!-- ============================ Status KPIs ============================ -->
+<section class="section">
+  <div class="section-head">
+    <h2>Invoice status</h2>
+    <p class="hint">Every invoice receives exactly one status; REVIEW REQUIRED takes precedence.</p>
+  </div>
+  <div class="kpi-grid five">
+    <div class="kpi tone-green">
+      <div class="label">Fully paid</div>
+      <div class="value">{{ kpis.paid_invoices }}</div>
+      <div class="note">{{ kpis.reconciliation_rate_pct }}% of invoices</div>
+    </div>
+    <div class="kpi tone-amber">
+      <div class="label">Partially paid</div>
+      <div class="value">{{ kpis.partially_paid_invoices }}</div>
+      <div class="note">Below amount beyond tolerance</div>
+    </div>
+    <div class="kpi tone-red">
+      <div class="label">Unpaid</div>
+      <div class="value">{{ kpis.unpaid_invoices }}</div>
+      <div class="note">No payment allocated</div>
+    </div>
+    <div class="kpi tone-violet">
+      <div class="label">Overpaid</div>
+      <div class="value">{{ kpis.overpaid_invoices }}</div>
+      <div class="note">Received {{ kpis.total_overpaid_value | money }} extra</div>
+    </div>
+    <div class="kpi tone-orange">
+      <div class="label">Review required</div>
+      <div class="value">{{ kpis.review_invoices }}</div>
+      <div class="note">Open exception on the invoice</div>
+    </div>
+  </div>
+</section>
+
+<!-- ============================ Money + exceptions ===================== -->
+<section class="section">
+  <div class="section-head">
+    <h2>Money movement</h2>
+    <p class="hint">Total raw value is what the payment file states; eligible value is what the rules accept.</p>
+  </div>
+  <div class="kpi-grid">
+    <div class="kpi tone-navy">
+      <div class="label">Total raw payment value</div>
+      <div class="value small">{{ kpis.total_raw_payment_value | money }}</div>
+      <div class="note">Before duplicate handling</div>
+    </div>
+    <div class="kpi tone-red">
+      <div class="label">Held / unallocated value</div>
+      <div class="value small">{{ kpis.total_held_payment_value | money }}</div>
+      <div class="note">Duplicates, mismatches, invalid rows</div>
+    </div>
+    <div class="kpi tone-amber">
+      <div class="label">Outstanding value</div>
+      <div class="value small">{{ kpis.total_outstanding_value | money }}</div>
+      <div class="note">Across unpaid / partial / review</div>
+    </div>
+    <div class="kpi tone-orange">
+      <div class="label">Records requiring review</div>
+      <div class="value">{{ kpis.review_invoices + kpis.payment_rows_with_exceptions }}</div>
+      <div class="note">{{ kpis.review_invoices }} invoice(s) + {{ kpis.payment_rows_with_exceptions }} payment row(s)</div>
+    </div>
+  </div>
+  <div class="kpi-grid three mt-2">
+    <div class="kpi tone-amber">
+      <div class="label">Suspected duplicate rows</div>
+      <div class="value">{{ kpis.suspected_duplicate_rows }}</div>
+      <div class="note">Same reference, vendor, amount &amp; date</div>
+    </div>
+    <div class="kpi tone-red">
+      <div class="label">Confirmed duplicate rows</div>
+      <div class="value">{{ kpis.confirmed_duplicate_rows }}</div>
+      <div class="note">Reused transaction IDs - excluded</div>
+    </div>
+    <div class="kpi tone-navy">
+      <div class="label">Unmatched payments</div>
+      <div class="value">{{ kpis.unmatched_payment_records }}</div>
+      <div class="note">Value {{ kpis.unmatched_payment_value | money }}</div>
+    </div>
+  </div>
+</section>
+
+<!-- ============================ Charts ================================= -->
+<section class="section">
+  <div class="section-head">
+    <h2>Visual analysis</h2>
+    <p class="hint">Interactive: hover for exact values. All series are derived from this run.</p>
+  </div>
+  <div class="grid grid-2">
+    <div class="card chart-card">
+      <div class="card-head"><div><h3>Invoice status distribution</h3>
+        <p class="sub">Number of invoices per reconciliation status.</p></div></div>
+      <div class="chart-box"><canvas id="chartStatus" height="220" aria-label="Invoice status distribution chart" role="img"></canvas></div>
+    </div>
+    <div class="card chart-card">
+      <div class="card-head"><div><h3>Paid versus outstanding amounts</h3>
+        <p class="sub">Invoice value and allocated payments for each status group.</p></div></div>
+      <div class="chart-box"><canvas id="chartValues" height="220" aria-label="Invoice value versus allocated payments" role="img"></canvas></div>
+    </div>
+    <div class="card chart-card">
+      <div class="card-head"><div><h3>Matched versus unmatched payments</h3>
+        <p class="sub">Payment rows by resolution.</p></div></div>
+      <div class="chart-box"><canvas id="chartMatch" height="220" aria-label="Matched versus unmatched payments" role="img"></canvas></div>
+    </div>
+    <div class="card chart-card">
+      <div class="card-head"><div><h3>Eligible versus held payment value</h3>
+        <p class="sub">How much of the uploaded payment value the reconciliation trusts.</p></div></div>
+      <div class="chart-box"><canvas id="chartSplit" height="220" aria-label="Eligible versus held payment value" role="img"></canvas></div>
+    </div>
+    <div class="card chart-card">
+      <div class="card-head"><div><h3>Exceptions by category</h3>
+        <p class="sub">Occurrences of each exception code across invoices and payments.</p></div></div>
+      <div class="chart-box"><canvas id="chartExceptions" height="240" aria-label="Exceptions by category" role="img"></canvas></div>
+    </div>
+    <div class="card chart-card">
+      <div class="card-head"><div><h3>Outstanding amount by vendor</h3>
+        <p class="sub">Top vendors with an open balance (needs a vendor column).</p></div></div>
+      <div class="chart-box"><canvas id="chartVendor" height="240" aria-label="Outstanding amount by vendor" role="img"></canvas></div>
+    </div>
+  </div>
+</section>
+
+<!-- ============================ Filters ================================ -->
+<section class="section">
+  <div class="card">
+    <form method="get" action="{{ url_for('reconciliation.dashboard') }}" class="table-toolbar" style="margin-bottom:0">
+      <div class="search">
+        <svg class="icon" aria-hidden="true"><use href="#i-search"/></svg>
+        <input type="text" name="q" value="{{ filters.q }}" placeholder="Search invoice ID, vendor or note" aria-label="Search invoices">
+      </div>
+      <select name="status" class="filter-select" aria-label="Filter by invoice status">
+        <option value="">All statuses</option>
+        {% for status in statuses %}
+          <option value="{{ status }}" {{ 'selected' if filters.status == status }}>{{ status }}</option>
+        {% endfor %}
+      </select>
+      <input type="text" name="vendor" class="filter-select" value="{{ filters.vendor }}"
+             placeholder="Vendor contains…" aria-label="Filter by vendor">
+      <button class="btn btn-primary btn-sm" type="submit">Apply filters</button>
+      <a class="btn btn-ghost btn-sm" href="{{ url_for('reconciliation.dashboard') }}">Reset</a>
+    </form>
+  </div>
+</section>
+
+<!-- ============================ Invoice table ========================== -->
+<section class="section">
+  <div class="section-head">
+    <h2>Invoice reconciliation</h2>
+    <p class="hint">
+      Showing {{ invoices | length }} of {{ invoices_shown }} matching row(s)
+      ({{ invoices_total | thousands }} invoice records in this run). Click a column header to sort.
+    </p>
+  </div>
+  <div class="table-wrap">
+    <table class="data wide" data-sortable>
+      <thead>
+        <tr>
+          <th class="sortable nowrap">Invoice ID</th>
+          <th class="sortable">Vendor</th>
+          <th class="sortable nowrap">Date</th>
+          <th class="sortable num">Invoice amount</th>
+          <th class="sortable num">Paid</th>
+          <th class="sortable num">Outstanding</th>
+          <th class="sortable num">Overpaid</th>
+          <th class="sortable num">Held</th>
+          <th class="sortable num">Txns</th>
+          <th class="sortable">Status</th>
+          <th>Exception notes</th>
+        </tr>
+      </thead>
+      <tbody>
+        {% for inv in invoices %}
+          <tr>
+            <td class="mono nowrap">{{ inv.invoice_id or '—' }}</td>
+            <td>{{ inv.vendor or '—' }}</td>
+            <td class="nowrap">{{ inv.invoice_date or '—' }}</td>
+            <td class="num" data-sort-value="{{ inv.invoice_amount }}">{{ inv.invoice_amount | money('—') }}</td>
+            <td class="num" data-sort-value="{{ inv.paid_amount }}">{{ inv.paid_amount | money }}</td>
+            <td class="num {{ 'neg' if inv.outstanding_amount not in ['0.00', ''] }}" data-sort-value="{{ inv.outstanding_amount }}">{{ inv.outstanding_amount | money }}</td>
+            <td class="num {{ 'pos' if inv.overpaid_amount not in ['0.00', ''] }}" data-sort-value="{{ inv.overpaid_amount }}">{{ inv.overpaid_amount | money }}</td>
+            <td class="num" data-sort-value="{{ inv.held_amount }}">{{ inv.held_amount | money }}</td>
+            <td class="num">{{ inv.matched_txn_count }}</td>
+            <td>{{ status_badge(inv.status) }}</td>
+            <td class="wrap small muted">
+              {% for code in inv.exception_codes %}<span class="code-tag">{{ code }}</span>{% endfor %}
+              {% if inv.exception_notes %}<div class="tiny" style="margin-top:3px">{{ inv.exception_notes }}</div>{% endif %}
+            </td>
+          </tr>
+        {% else %}
+          <tr><td colspan="11">
+            <div class="empty" style="border:0; background:transparent">
+              <h3>No invoice matches these filters</h3>
+              <p>Clear the filters to see every invoice in this run.</p>
+            </div>
+          </td></tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+  {% if invoices_shown > 300 %}
+    <p class="pager-note">The on-screen table is limited to 300 rows for speed. The complete data set
+      is available in <a href="{{ url_for('exports.downloads') }}">invoice_reconciliation.csv</a>.</p>
+  {% endif %}
+</section>
+
+<!-- ============================ Payment table ========================== -->
+<section class="section">
+  <div class="section-head">
+    <h2>Payment matching</h2>
+    <p class="hint">First {{ payments | length }} of {{ payments_total | thousands }} payment records.
+      Full detail: <a href="{{ url_for('exports.downloads') }}">payment_reconciliation.csv</a>.</p>
+  </div>
+  <div class="table-wrap">
+    <table class="data" data-sortable>
+      <thead>
+        <tr>
+          <th class="sortable num">Row</th>
+          <th class="sortable">Transaction ID</th>
+          <th class="sortable">Invoice reference</th>
+          <th class="sortable">Vendor</th>
+          <th class="sortable nowrap">Payment date</th>
+          <th class="sortable num">Amount</th>
+          <th class="sortable">Matched invoice</th>
+          <th class="sortable">Status</th>
+          <th class="sortable">Counted</th>
+          <th>Notes</th>
+        </tr>
+      </thead>
+      <tbody>
+        {% for pay in payments %}
+          <tr>
+            <td class="num muted">{{ pay.row_number }}</td>
+            <td class="mono nowrap">{{ pay.transaction_id or '—' }}</td>
+            <td class="mono nowrap">{{ pay.invoice_reference or '—' }}</td>
+            <td>{{ pay.vendor or '—' }}</td>
+            <td class="nowrap">{{ pay.payment_date or '—' }}</td>
+            <td class="num" data-sort-value="{{ pay.amount }}">{{ pay.amount | money('—') }}</td>
+            <td class="mono nowrap">{{ pay.matched_invoice_id or '—' }}</td>
+            <td>
+              {% set cls = 'badge-paid' if pay.match_status == 'MATCHED'
+                 else 'badge-unpaid' if pay.match_status == 'UNMATCHED'
+                 else 'badge-review' if pay.match_status.startswith('DUPLICATE')
+                 else 'badge-neutral' %}
+              <span class="badge {{ cls }}">{{ pay.match_status }}</span>
+            </td>
+            <td>{{ 'Yes' if pay.eligible else 'No' }}</td>
+            <td class="wrap small muted">
+              {% for code in pay.exception_codes %}<span class="code-tag">{{ code }}</span>{% endfor %}
+              {% if pay.exception_notes %}<div class="tiny" style="margin-top:3px">{{ pay.exception_notes }}</div>{% endif %}
+            </td>
+          </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+  <div class="row row-end mt-2">
+    <a class="btn btn-light" href="{{ url_for('reconciliation.exceptions') }}">
+      <svg class="icon"><use href="#i-alert"/></svg> Open the exception worklist
+    </a>
+    <a class="btn btn-primary" href="{{ url_for('exports.downloads') }}">
+      <svg class="icon"><use href="#i-download"/></svg> Download reports
+    </a>
+  </div>
+</section>
+
+<script id="chart-data" type="application/json">{{ charts | tojson }}</script>
+{% endblock %}
+
+{% block scripts %}
+<script src="{{ url_for('static', filename='js/vendor/chart.umd.js') }}" defer></script>
+<script src="{{ url_for('static', filename='js/dashboard.js') }}" defer></script>
+{% endblock %}

@@ -1,0 +1,139 @@
+{% extends "base.html" %}
+{% block title %}Preview &amp; validation · Invoice Reconciliation{% endblock %}
+{% block crumb %}Step 2 of 4{% endblock %}
+{% block page_name %}Preview &amp; validation{% endblock %}
+
+{% block content %}
+<div class="page-head">
+  <h1>Preview and validate the uploaded files</h1>
+  <p class="lede">
+    These checks describe the files exactly as uploaded - nothing has been changed yet.
+    Resolve anything marked as an error, then continue to map the columns.
+  </p>
+</div>
+
+{% for section in sections %}
+  <section class="card section">
+    <div class="card-head">
+      <div>
+        <h3 style="text-transform:capitalize">{{ section.label }} file</h3>
+        <p class="sub">
+          {% if section.meta %}
+            {{ section.meta.filename }} · {{ section.meta.rows | thousands }} data rows ·
+            {{ section.meta.columns | length }} columns · {{ section.meta.encoding }} encoding ·
+            delimiter <code>{{ section.meta.delimiter }}</code>
+          {% else %}
+            No {{ section.label }} file has been uploaded yet.
+          {% endif %}
+        </p>
+      </div>
+      {% if section.meta and section.report %}
+        {% if section.report.error_count %}
+          <span class="badge badge-unpaid">{{ section.report.error_count }} error(s)</span>
+        {% elif section.report.warning_count %}
+          <span class="badge badge-partial">{{ section.report.warning_count }} warning(s)</span>
+        {% else %}
+          <span class="badge badge-paid">No structural issues</span>
+        {% endif %}
+      {% endif %}
+    </div>
+
+    {% if not section.meta %}
+      <div class="empty">
+        <div class="bubble"><svg class="icon icon-lg"><use href="#i-file"/></svg></div>
+        <h3>Nothing uploaded</h3>
+        <p>Upload the {{ section.label }} CSV to see its preview and validation report.</p>
+        <a class="btn btn-primary btn-sm mt-2" href="{{ url_for('uploads.upload') }}">Go to upload</a>
+      </div>
+    {% elif section.load_error %}
+      <div class="alert alert-error">
+        <svg class="icon"><use href="#i-alert"/></svg>
+        <div>{{ section.load_error }}</div>
+      </div>
+      <a class="btn btn-light btn-sm" href="{{ url_for('uploads.upload') }}">Upload a different file</a>
+    {% else %}
+      <div class="meta-grid mb-2">
+        <div class="meta-item"><div class="k">Data rows</div><div class="v">{{ section.report.row_count | thousands }}</div></div>
+        <div class="meta-item"><div class="k">Columns</div><div class="v">{{ section.report.column_count }}</div></div>
+        <div class="meta-item"><div class="k">Exact duplicate rows</div><div class="v">{{ section.report.duplicate_rows }}</div></div>
+        <div class="meta-item"><div class="k">Columns with blanks</div><div class="v">{{ section.blank_columns | length }}</div></div>
+      </div>
+
+      {% if section.meta.warnings %}
+        {% for warning in section.meta.warnings %}
+          <div class="alert alert-warning mb-2">
+            <svg class="icon"><use href="#i-alert"/></svg><div>{{ warning }}</div>
+          </div>
+        {% endfor %}
+      {% endif %}
+
+      {% if section.report.issues %}
+        <div class="mb-2">
+          {% for issue in section.report.issues %}
+            <div class="alert alert-{{ 'error' if issue.severity == 'error' else 'warning' }}" style="margin-bottom:8px">
+              <svg class="icon"><use href="#i-alert"/></svg>
+              <div><strong>{{ issue.code | replace('_', ' ') | title }}:</strong> {{ issue.message }}</div>
+            </div>
+          {% endfor %}
+        </div>
+      {% endif %}
+
+      {% if section.report.info %}
+        {% for note in section.report.info %}
+          <div class="notice info mb-2">
+            <svg class="icon"><use href="#i-info"/></svg><div>{{ note }}</div>
+          </div>
+        {% endfor %}
+      {% endif %}
+
+      <div class="section-head mt-2">
+        <h3 class="mb-0">Columns and blank cells</h3>
+        <p class="hint">Blank cells are tolerated for optional fields; required fields are checked after mapping.</p>
+      </div>
+      <div class="column-list mb-2">
+        {% for column in section.meta.columns %}
+          {% set blanks = section.report.blank_counts.get(column, 0) %}
+          <span class="chip {{ 'hl' if blanks else '' }}">
+            {{ column }}{% if blanks %} · {{ blanks }} blank{% endif %}
+          </span>
+        {% endfor %}
+      </div>
+
+      <div class="section-head mt-2">
+        <h3 class="mb-0">First 10 rows</h3>
+        <p class="hint">Original values, exactly as they appear in the file (no cleaning applied).</p>
+      </div>
+      <div class="table-wrap" style="max-height:420px">
+        <table class="data">
+          <thead>
+            <tr>
+              <th class="nowrap">#</th>
+              {% for column in section.meta.columns %}<th class="nowrap">{{ column }}</th>{% endfor %}
+            </tr>
+          </thead>
+          <tbody>
+            {% for row in section.preview %}
+              <tr>
+                <td class="num muted">{{ loop.index }}</td>
+                {% for column in section.meta.columns %}
+                  <td class="{{ 'muted' if not row[column] }}">{{ row[column] if row[column] else '—' }}</td>
+                {% endfor %}
+              </tr>
+            {% endfor %}
+          </tbody>
+        </table>
+      </div>
+      <p class="pager-note">Showing {{ section.preview | length }} of {{ section.report.row_count | thousands }} rows.</p>
+    {% endif %}
+  </section>
+{% endfor %}
+
+<div class="row row-end">
+  <a class="btn btn-light" href="{{ url_for('uploads.upload') }}">Back: upload files</a>
+  {% if has_files %}
+    <a class="btn btn-primary btn-lg" href="{{ url_for('uploads.mapping') }}">
+      Continue: map columns <svg class="icon"><use href="#i-arrow-right"/></svg>
+    </a>
+  {% endif %}
+</div>
+{% endblock %}

@@ -1,0 +1,297 @@
+{% extends "base.html" %}
+{% block title %}Exceptions · Invoice Reconciliation{% endblock %}
+{% block crumb %}Review worklist{% endblock %}
+{% block page_name %}Exceptions and unmatched records{% endblock %}
+
+{% block content %}
+<div class="page-head">
+  <h1>Exceptions requiring manual review</h1>
+  <p class="lede">
+    Nothing here has been corrected automatically. Each row shows the reason code that the engine
+    produced, so the reviewer can decide what to do with it. Run
+    <span class="mono">{{ result.run_id }}</span>.
+  </p>
+</div>
+
+<section class="section">
+  <div class="kpi-grid">
+    <div class="kpi tone-orange">
+      <div class="label">Invoices with exceptions</div>
+      <div class="value">{{ review_invoices | length }}</div>
+      <div class="note">Includes REVIEW REQUIRED status</div>
+    </div>
+    <div class="kpi tone-red">
+      <div class="label">Payment rows with exceptions</div>
+      <div class="value">{{ problem_payments | length }}</div>
+      <div class="note">Reason code attached</div>
+    </div>
+    <div class="kpi tone-navy">
+      <div class="label">Unmatched payments</div>
+      <div class="value">{{ unmatched | length }}</div>
+      <div class="note">No confident invoice association</div>
+    </div>
+    <div class="kpi tone-amber">
+      <div class="label">Duplicate rows</div>
+      <div class="value">{{ duplicates | length }}</div>
+      <div class="note">{{ summary.duplicate_summary.confirmed_rows }} confirmed ·
+        {{ summary.duplicate_summary.suspected_rows }} suspected</div>
+    </div>
+  </div>
+</section>
+
+<section class="section">
+  <div class="card">
+    <form method="get" action="{{ url_for('reconciliation.exceptions') }}" class="table-toolbar" style="margin-bottom:0">
+      <div class="search">
+        <svg class="icon" aria-hidden="true"><use href="#i-search"/></svg>
+        <input type="text" name="q" value="{{ filters.q }}" placeholder="Search reference, transaction ID, vendor or note" aria-label="Search exceptions">
+      </div>
+      <select name="status" class="filter-select" aria-label="Filter by status">
+        <option value="">All statuses</option>
+        <optgroup label="Invoice statuses">
+          {% for status in statuses %}
+            <option value="{{ status }}" {{ 'selected' if filters.status == status }}>{{ status }}</option>
+          {% endfor %}
+        </optgroup>
+        <optgroup label="Payment statuses">
+          {% for status in payment_statuses %}
+            <option value="{{ status }}" {{ 'selected' if filters.status == status }}>{{ status }}</option>
+          {% endfor %}
+        </optgroup>
+      </select>
+      <select name="code" class="filter-select" aria-label="Filter by exception code">
+        <option value="">All exception codes</option>
+        {% for code in codes %}
+          <option value="{{ code }}" {{ 'selected' if filters.code == code }}>{{ code }}</option>
+        {% endfor %}
+      </select>
+      <button class="btn btn-primary btn-sm" type="submit">Apply</button>
+      <a class="btn btn-ghost btn-sm" href="{{ url_for('reconciliation.exceptions') }}">Reset</a>
+    </form>
+  </div>
+</section>
+
+<!-- Invoice exceptions ---------------------------------------------------- -->
+<section class="section">
+  <div class="section-head">
+    <h2>1. Invoice exceptions</h2>
+    <p class="hint">Invoices whose status is REVIEW REQUIRED or that carry at least one exception code.</p>
+  </div>
+  {% if review_invoices %}
+    <div class="table-wrap">
+      <table class="data" data-sortable>
+        <thead>
+          <tr>
+            <th class="sortable num">Row</th>
+            <th class="sortable">Invoice ID</th>
+            <th class="sortable">Vendor</th>
+            <th class="sortable num">Invoice amount</th>
+            <th class="sortable num">Paid</th>
+            <th class="sortable num">Held</th>
+            <th class="sortable">Status</th>
+            <th>Exception codes</th>
+            <th>Explanation</th>
+          </tr>
+        </thead>
+        <tbody>
+          {% for inv in review_invoices %}
+            <tr>
+              <td class="num muted">{{ inv.row_number }}</td>
+              <td class="mono nowrap">{{ inv.invoice_id or '—' }}</td>
+              <td>{{ inv.vendor or '—' }}</td>
+              <td class="num" data-sort-value="{{ inv.invoice_amount }}">{{ inv.invoice_amount | money('—') }}</td>
+              <td class="num" data-sort-value="{{ inv.paid_amount }}">{{ inv.paid_amount | money }}</td>
+              <td class="num" data-sort-value="{{ inv.held_amount }}">{{ inv.held_amount | money }}</td>
+              <td><span class="badge {{ 'badge-review' if inv.status == 'REVIEW REQUIRED' else 'badge-neutral' }}">{{ inv.status }}</span></td>
+              <td>{% for code in inv.exception_codes %}<span class="code-tag">{{ code }}</span>{% endfor %}</td>
+              <td class="wrap small muted">{{ inv.exception_notes or '—' }}</td>
+            </tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+  {% else %}
+    <div class="empty">
+      <div class="bubble"><svg class="icon icon-lg"><use href="#i-check-circle"/></svg></div>
+      <h3>No invoice exceptions</h3>
+      <p>Every invoice in this run reconciled without an open exception under the configured rules.</p>
+    </div>
+  {% endif %}
+</section>
+
+<!-- Unmatched payments ---------------------------------------------------- -->
+<section class="section">
+  <div class="section-head">
+    <h2>2. Unmatched payments</h2>
+    <p class="hint">Payments with no confident invoice association. Duplicates are listed separately below.</p>
+  </div>
+  {% if unmatched %}
+    <div class="table-wrap">
+      <table class="data" data-sortable>
+        <thead>
+          <tr>
+            <th class="sortable num">Row</th>
+            <th class="sortable">Transaction ID</th>
+            <th class="sortable">Invoice reference</th>
+            <th class="sortable">Vendor</th>
+            <th class="sortable nowrap">Date</th>
+            <th class="sortable num">Amount</th>
+            <th>Reason</th>
+            <th>Notes</th>
+          </tr>
+        </thead>
+        <tbody>
+          {% for pay in unmatched %}
+            <tr>
+              <td class="num muted">{{ pay.row_number }}</td>
+              <td class="mono nowrap">{{ pay.transaction_id or '—' }}</td>
+              <td class="mono nowrap">{{ pay.invoice_reference or '—' }}</td>
+              <td>{{ pay.vendor or '—' }}</td>
+              <td class="nowrap">{{ pay.payment_date or '—' }}</td>
+              <td class="num" data-sort-value="{{ pay.amount }}">{{ pay.amount | money('—') }}</td>
+              <td>{% for code in pay.exception_codes %}<span class="code-tag">{{ code }}</span>{% endfor %}</td>
+              <td class="wrap small muted">{{ pay.exception_notes or '—' }}</td>
+            </tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+  {% else %}
+    <div class="empty">
+      <div class="bubble"><svg class="icon icon-lg"><use href="#i-check-circle"/></svg></div>
+      <h3>Every payment was matched</h3>
+      <p>All payment rows in this run resolved to an invoice or were classified as duplicates.</p>
+    </div>
+  {% endif %}
+</section>
+
+<!-- Duplicates ------------------------------------------------------------ -->
+<section class="section">
+  <div class="section-head">
+    <h2>3. Duplicate payments</h2>
+    <p class="hint">
+      Confirmed = reused transaction ID (excluded from totals). Suspected = same reference, vendor,
+      amount and date (policy: {{ summary.duplicate_summary.policy }}). Held value
+      {{ summary.duplicate_summary.held_value | money }}.
+    </p>
+  </div>
+  {% if duplicates %}
+    <div class="table-wrap">
+      <table class="data" data-sortable>
+        <thead>
+          <tr>
+            <th class="sortable num">Row</th>
+            <th class="sortable">Category</th>
+            <th class="sortable">Transaction ID</th>
+            <th class="sortable">Invoice reference</th>
+            <th class="sortable nowrap">Date</th>
+            <th class="sortable num">Amount</th>
+            <th class="sortable">Counted</th>
+            <th>Details</th>
+          </tr>
+        </thead>
+        <tbody>
+          {% for pay in duplicates %}
+            <tr>
+              <td class="num muted">{{ pay.row_number }}</td>
+              <td>
+                <span class="badge {{ 'badge-unpaid' if pay.duplicate_flag == 'CONFIRMED' else 'badge-partial' }}">
+                  {{ 'Confirmed' if pay.duplicate_flag == 'CONFIRMED' else 'Suspected' }}
+                </span>
+              </td>
+              <td class="mono nowrap">{{ pay.transaction_id or '—' }}</td>
+              <td class="mono nowrap">{{ pay.invoice_reference or '—' }}</td>
+              <td class="nowrap">{{ pay.payment_date or '—' }}</td>
+              <td class="num" data-sort-value="{{ pay.amount }}">{{ pay.amount | money('—') }}</td>
+              <td>{{ 'Yes' if pay.eligible else 'No' }}</td>
+              <td class="wrap small muted">{{ pay.exception_notes or '—' }}</td>
+            </tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+  {% else %}
+    <div class="empty">
+      <div class="bubble"><svg class="icon icon-lg"><use href="#i-check-circle"/></svg></div>
+      <h3>No duplicates detected</h3>
+      <p>No transaction ID repeated and no reference/vendor/amount/date signature collided.</p>
+    </div>
+  {% endif %}
+</section>
+
+<!-- Payment exception worklist -------------------------------------------- -->
+<section class="section">
+  <div class="section-head">
+    <h2>4. Complete payment exception list</h2>
+    <p class="hint">Every payment row carrying at least one exception code, including rows already shown above.</p>
+  </div>
+  {% if problem_payments %}
+    <div class="table-wrap">
+      <table class="data" data-sortable>
+        <thead>
+          <tr>
+            <th class="sortable num">Row</th>
+            <th class="sortable">Transaction ID</th>
+            <th class="sortable">Invoice reference</th>
+            <th class="sortable num">Amount</th>
+            <th class="sortable">Status</th>
+            <th>Codes</th>
+            <th>Notes</th>
+          </tr>
+        </thead>
+        <tbody>
+          {% for pay in problem_payments %}
+            <tr>
+              <td class="num muted">{{ pay.row_number }}</td>
+              <td class="mono nowrap">{{ pay.transaction_id or '—' }}</td>
+              <td class="mono nowrap">{{ pay.invoice_reference or '—' }}</td>
+              <td class="num" data-sort-value="{{ pay.amount }}">{{ pay.amount | money('—') }}</td>
+              <td class="small">{{ pay.match_status }}</td>
+              <td>{% for code in pay.exception_codes %}<span class="code-tag">{{ code }}</span>{% endfor %}</td>
+              <td class="wrap small muted">{{ pay.exception_notes or '—' }}</td>
+            </tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+  {% else %}
+    <div class="empty">
+      <div class="bubble"><svg class="icon icon-lg"><use href="#i-check-circle"/></svg></div>
+      <h3>No payment exceptions</h3>
+      <p>No payment row carried an exception code in this run.</p>
+    </div>
+  {% endif %}
+</section>
+
+{% if glossary %}
+<section class="section">
+  <div class="section-head">
+    <h2>Exception code glossary</h2>
+    <p class="hint">Every code that occurred in this run, with its plain-language meaning.</p>
+  </div>
+  <div class="card">
+    <div class="table-wrap" style="max-height:none">
+      <table class="data">
+        <thead><tr><th>Code</th><th>Meaning</th><th class="num">Occurrences</th></tr></thead>
+        <tbody>
+          {% for code, label, count in glossary %}
+            <tr>
+              <td><span class="code-tag">{{ code }}</span></td>
+              <td class="small">{{ label }}</td>
+              <td class="num">{{ count }}</td>
+            </tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+  </div>
+</section>
+{% endif %}
+
+<div class="row row-end">
+  <a class="btn btn-light" href="{{ url_for('reconciliation.dashboard') }}">Back to dashboard</a>
+  <a class="btn btn-primary" href="{{ url_for('exports.downloads') }}">
+    <svg class="icon"><use href="#i-download"/></svg> Download exception reports
+  </a>
+</div>
+{% endblock %}

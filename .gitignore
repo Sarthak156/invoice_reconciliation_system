@@ -1,0 +1,33 @@
+# Python
+__pycache__/
+*.py[cod]
+*.egg-info/
+.pytest_cache/
+.ruff_cache/
+.mypy_cache/
+
+# Virtual environments (Windows and POSIX)
+venv/
+.venv/
+env/
+ENV/
+
+# Application runtime state - NEVER commit uploaded financial data or results
+instance/*
+!instance/.gitkeep
+instance/sessions/
+instance/secret_key
+*.log
+
+# Generated demonstration output
+results/
+!results/.gitkeep
+
+# Local environment file (copy .env.example instead)
+.env
+
+# Editor / OS noise
+.vscode/settings.json
+.idea/
+.DS_Store
+Thumbs.db

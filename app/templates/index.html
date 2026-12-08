@@ -1,0 +1,200 @@
+{% extends "base.html" %}
+{% block title %}Overview · Invoice Reconciliation and Payment Audit System{% endblock %}
+{% block crumb %}Project home{% endblock %}
+{% block page_name %}Overview{% endblock %}
+
+{% block content %}
+<section class="hero">
+  <div class="eyebrow">
+    <svg class="icon" aria-hidden="true"><use href="#i-shield"/></svg>
+    Accounts payable · reconciliation &amp; audit
+  </div>
+  <h1>Reconcile invoices against payments and audit every exception</h1>
+  <p>
+    Upload an invoice register and a payment transaction file in any column layout.
+    The application validates both datasets, matches payments to invoices by exact
+    reference, and produces a status for every invoice with a downloadable audit trail.
+    Nothing on the dashboard is pre-filled: every figure comes from the files you upload.
+  </p>
+  <div class="hero-actions">
+    <a class="btn btn-accent btn-lg" href="{{ next_step }}">
+      <svg class="icon" aria-hidden="true"><use href="#i-arrow-right"/></svg>
+      {{ 'Continue to dashboard' if has_results else 'Start by uploading files' }}
+    </a>
+    <a class="btn btn-light btn-lg" href="{{ url_for('main.about') }}"
+       style="background:rgba(255,255,255,.1); color:#eaf1f9; border-color:rgba(255,255,255,.22)">
+      <svg class="icon" aria-hidden="true"><use href="#i-book"/></svg>
+      Methodology
+    </a>
+  </div>
+</section>
+
+{% if result %}
+<section class="section mt-3">
+  <div class="section-head">
+    <h2>Current reconciliation run</h2>
+    <p class="hint">Run <span class="mono">{{ result.run_id }}</span> · {{ result.created_at }}</p>
+  </div>
+  <div class="kpi-grid">
+    <div class="kpi tone-navy">
+      <div class="label">Invoices reconciled</div>
+      <div class="value">{{ result.summary.kpis.total_invoice_records | thousands }}</div>
+      <div class="note">{{ result.invoice_file.filename }}</div>
+    </div>
+    <div class="kpi tone-teal">
+      <div class="label">Payments processed</div>
+      <div class="value">{{ result.summary.kpis.total_payment_records | thousands }}</div>
+      <div class="note">{{ result.payment_file.filename }}</div>
+    </div>
+    <div class="kpi tone-green">
+      <div class="label">Fully paid</div>
+      <div class="value">{{ result.summary.kpis.paid_invoices }}</div>
+      <div class="note">Within tolerance {{ result.summary.kpis.tolerance | money }}</div>
+    </div>
+    <div class="kpi tone-orange">
+      <div class="label">Require review</div>
+      <div class="value">{{ result.summary.kpis.review_invoices }}</div>
+      <div class="note">Open exceptions</div>
+    </div>
+  </div>
+  <div class="row mt-2">
+    <a class="btn btn-primary" href="{{ url_for('reconciliation.dashboard') }}">
+      <svg class="icon" aria-hidden="true"><use href="#i-chart"/></svg> Open dashboard
+    </a>
+    <a class="btn btn-light" href="{{ url_for('reconciliation.exceptions') }}">
+      <svg class="icon" aria-hidden="true"><use href="#i-alert"/></svg> Review exceptions
+    </a>
+    <a class="btn btn-light" href="{{ url_for('exports.downloads') }}">
+      <svg class="icon" aria-hidden="true"><use href="#i-download"/></svg> Download reports
+    </a>
+  </div>
+</section>
+{% endif %}
+
+<section class="section">
+  <div class="section-head">
+    <h2>Workflow</h2>
+    <p class="hint">Four steps, in order. Each step unlocks the next.</p>
+  </div>
+  <div class="grid grid-4">
+    {% for step in steps %}
+      <div class="step-card {{ 'done' if step.done else '' }}">
+        <div class="num">{{ '✓' if step.done else step.number }}</div>
+        <div>
+          <h3>{{ step.title }}</h3>
+          <p>{{ step.detail }}</p>
+        </div>
+      </div>
+    {% endfor %}
+  </div>
+</section>
+
+<section class="section">
+  <div class="section-head">
+    <h2>What the system detects</h2>
+    <p class="hint">Deterministic, rule-based reconciliation - no machine learning, no guessing.</p>
+  </div>
+  <div class="grid grid-3">
+    <div class="card">
+      <div class="feature">
+        <div class="bubble"><svg class="icon" aria-hidden="true"><use href="#i-check-circle"/></svg></div>
+        <div>
+          <h3>Invoice settlement status</h3>
+          <p>PAID, PARTIALLY PAID, UNPAID, OVERPAID or REVIEW REQUIRED, decided with Decimal
+             arithmetic against a configurable monetary tolerance.</p>
+        </div>
+      </div>
+    </div>
+    <div class="card">
+      <div class="feature">
+        <div class="bubble"><svg class="icon" aria-hidden="true"><use href="#i-layers"/></svg></div>
+        <div>
+          <h3>Duplicate payments</h3>
+          <p>Confirmed duplicates (a reused transaction ID) are excluded from totals;
+             suspected duplicates are held and flagged for review.</p>
+        </div>
+      </div>
+    </div>
+    <div class="card">
+      <div class="feature">
+        <div class="bubble"><svg class="icon" aria-hidden="true"><use href="#i-alert"/></svg></div>
+        <div>
+          <h3>Unmatched payments</h3>
+          <p>Reference not found, missing reference, vendor mismatch, ambiguous reference or
+             invalid fields - each with a documented reason code.</p>
+        </div>
+      </div>
+    </div>
+    <div class="card">
+      <div class="feature">
+        <div class="bubble"><svg class="icon" aria-hidden="true"><use href="#i-columns"/></svg></div>
+        <div>
+          <h3>Flexible column mapping</h3>
+          <p>Any header names work: map <code>InvoiceNumber</code>, <code>inv_no</code> or
+             <code>Reference</code> to the same logical field through dropdowns.</p>
+        </div>
+      </div>
+    </div>
+    <div class="card">
+      <div class="feature">
+        <div class="bubble"><svg class="icon" aria-hidden="true"><use href="#i-shield"/></svg></div>
+        <div>
+          <h3>Data-quality validation</h3>
+          <p>Invalid dates, non-numeric amounts, duplicate rows, repeated identifiers and
+             missing values are reported instead of silently dropped.</p>
+        </div>
+      </div>
+    </div>
+    <div class="card">
+      <div class="feature">
+        <div class="bubble"><svg class="icon" aria-hidden="true"><use href="#i-download"/></svg></div>
+        <div>
+          <h3>Auditable exports</h3>
+          <p>Five CSV reports (invoices, payments, unmatched, duplicates, summary) plus an
+             optional formatted PDF, all generated from the latest run.</p>
+        </div>
+      </div>
+    </div>
+  </div>
+</section>
+
+<section class="section">
+  <div class="grid grid-2">
+    <div class="card">
+      <h2>Bring your own data</h2>
+      <p class="muted small">
+        The application never ships with a preloaded business dataset. Both files are uploaded
+        by you, so the reconciliation always reflects your data. If you want something to
+        practise with, download the synthetic templates below - they are clearly labelled as
+        sample data and contain deliberate errors so that every status appears.
+      </p>
+      <div class="row">
+        <a class="btn btn-light" href="{{ url_for('main.sample_file', kind='invoices') }}">
+          <svg class="icon" aria-hidden="true"><use href="#i-download"/></svg> sample_invoices.csv
+        </a>
+        <a class="btn btn-light" href="{{ url_for('main.sample_file', kind='payments') }}">
+          <svg class="icon" aria-hidden="true"><use href="#i-download"/></svg> sample_payments.csv
+        </a>
+      </div>
+      <p class="tiny muted mt-2 mb-0">
+        Sample files are synthetic and generated for teaching; they are not real vendor data.
+      </p>
+    </div>
+    <div class="card">
+      <h2>Design principles</h2>
+      <ul class="list-plain">
+        <li><svg class="icon" aria-hidden="true"><use href="#i-check"/></svg>
+            One eligible payment can be counted at most once.</li>
+        <li><svg class="icon" aria-hidden="true"><use href="#i-check"/></svg>
+            A payment can never create an association by vendor name alone.</li>
+        <li><svg class="icon" aria-hidden="true"><use href="#i-check"/></svg>
+            Ambiguity produces a review flag, never a guess.</li>
+        <li><svg class="icon" aria-hidden="true"><use href="#i-check"/></svg>
+            Money is compared as Decimal - never binary floating point.</li>
+        <li><svg class="icon" aria-hidden="true"><use href="#i-check"/></svg>
+            Results are deleted the moment a file or a rule changes.</li>
+      </ul>
+    </div>
+  </div>
+</section>
+{% endblock %}

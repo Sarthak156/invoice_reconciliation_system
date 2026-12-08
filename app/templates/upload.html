@@ -1,0 +1,141 @@
+{% extends "base.html" %}
+{% block title %}Upload files · Invoice Reconciliation{% endblock %}
+{% block crumb %}Step 1 of 4{% endblock %}
+{% block page_name %}Upload CSV files{% endblock %}
+
+{% block content %}
+<div class="page-head">
+  <h1>Upload the invoice and payment files</h1>
+  <p class="lede">
+    Two separate files are required: an <strong>invoice register</strong> and a
+    <strong>payment transaction</strong> export. Column names do not have to match between
+    them - you will map each column to a logical field in the next step.
+  </p>
+</div>
+
+{% set cards = [
+  {'kind': 'invoice', 'meta': invoice_meta,
+   'title': 'Invoice register',
+   'desc': 'One row per invoice. Needs an invoice identifier and an invoice amount; vendor, invoice date and currency are optional.',
+   'fields': 'Required: Invoice ID, Invoice amount'},
+  {'kind': 'payment', 'meta': payment_meta,
+   'title': 'Payment transactions',
+   'desc': 'One row per payment received. Needs the invoice reference and the payment amount; a transaction ID is strongly recommended for duplicate detection.',
+   'fields': 'Required: Invoice reference, Payment amount'}
+] %}
+
+<div class="grid grid-2">
+  {% for card in cards %}
+  <section class="card">
+    <div class="card-head">
+      <div>
+        <h3>{{ card.title }}</h3>
+        <p class="sub">{{ card.desc }}</p>
+      </div>
+      {% if card.meta %}
+        <span class="badge badge-teal no-dot">
+          <svg class="icon" style="width:13px;height:13px"><use href="#i-check"/></svg> Uploaded
+        </span>
+      {% else %}
+        <span class="badge badge-neutral no-dot">Not uploaded</span>
+      {% endif %}
+    </div>
+
+    {% if card.meta %}
+      <div class="meta-grid mb-2">
+        <div class="meta-item">
+          <div class="k">File</div>
+          <div class="v" style="font-size:.84rem; word-break:break-word">{{ card.meta.filename }}</div>
+        </div>
+        <div class="meta-item">
+          <div class="k">Rows</div>
+          <div class="v">{{ card.meta.rows | thousands }}</div>
+        </div>
+        <div class="meta-item">
+          <div class="k">Columns</div>
+          <div class="v">{{ card.meta.columns | length }}</div>
+        </div>
+        <div class="meta-item">
+          <div class="k">Size</div>
+          <div class="v">{{ (card.meta.size_bytes / 1024) | round(1) }} KB</div>
+        </div>
+      </div>
+      <div class="column-list mb-2">
+        {% for column in card.meta.columns %}
+          <span class="chip">{{ column }}</span>
+        {% endfor %}
+      </div>
+      <div class="row">
+        <form method="post" action="{{ url_for('uploads.remove_file', kind=card.kind) }}"
+              onsubmit="return confirm('Remove this file? Any reconciliation results will be cleared.');">
+          <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+          <button class="btn btn-danger btn-sm" type="submit">
+            <svg class="icon"><use href="#i-x"/></svg> Remove file
+          </button>
+        </form>
+        <a class="btn btn-light btn-sm" href="{{ url_for('uploads.preview') }}">Preview data</a>
+      </div>
+      <div class="hr"></div>
+      <p class="tiny muted mb-1">Replace this file by uploading a new one:</p>
+    {% endif %}
+
+    <form method="post" action="{{ url_for('uploads.upload_file', kind=card.kind) }}"
+          enctype="multipart/form-data" data-processing="true">
+      <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+      <label class="dropzone" data-dropzone>
+        <div class="dz-icon"><svg class="icon icon-lg" aria-hidden="true"><use href="#i-upload"/></svg></div>
+        <strong>Drop the {{ card.title|lower }} CSV here</strong>
+        <span>or click to choose a file · .csv only · maximum 5 MB</span>
+        <input type="file" name="file" accept=".csv,text/csv" required
+               aria-label="Choose {{ card.title }} CSV file">
+        <div class="dz-file" data-dz-file></div>
+      </label>
+      <div class="progress" aria-hidden="true"><div class="bar"></div></div>
+      <p class="tiny muted mt-1 mb-2">{{ card.fields }}</p>
+      <button class="btn btn-primary btn-block" type="submit">
+        <svg class="icon"><use href="#i-upload"/></svg>
+        {{ 'Replace file' if card.meta else 'Upload file' }}
+      </button>
+    </form>
+  </section>
+  {% endfor %}
+</div>
+
+<div class="grid grid-2 mt-3">
+  <section class="card">
+    <h3>File requirements</h3>
+    <ul class="small muted" style="margin-bottom:0">
+      <li>CSV format with a header row; comma, semicolon, tab and pipe delimiters are auto-detected.</li>
+      <li>UTF-8 is preferred; Windows-1252 and Latin-1 files are also read.</li>
+      <li>Maximum 5 MB and 20,000 rows per file.</li>
+      <li>At least two columns: an identifier and an amount.</li>
+      <li>Every uploaded file is validated before it is stored - empty or malformed files are rejected with a reason.</li>
+      <li>Uploaded files are never executed, and they are stored outside the public folder.</li>
+    </ul>
+  </section>
+  <section class="card">
+    <h3>No data yet?</h3>
+    <p class="small muted">
+      Download the synthetic demo templates. They are generated for this project and contain
+      deliberate problems (missing references, duplicate transaction IDs, overpayments,
+      invalid amounts) so every branch of the engine can be demonstrated.
+    </p>
+    <div class="row">
+      <a class="btn btn-light btn-sm" href="{{ url_for('main.sample_file', kind='invoices') }}">sample_invoices.csv</a>
+      <a class="btn btn-light btn-sm" href="{{ url_for('main.sample_file', kind='payments') }}">sample_payments.csv</a>
+    </div>
+    <p class="tiny muted mt-2 mb-0">
+      <strong>Sample data</strong> - not real financial records. Always reconcile your own uploads.
+    </p>
+  </section>
+</div>
+
+{% if has_files %}
+<div class="row row-end mt-3">
+  <a class="btn btn-primary btn-lg" href="{{ url_for('uploads.preview') }}">
+    Continue to preview &amp; validation
+    <svg class="icon"><use href="#i-arrow-right"/></svg>
+  </a>
+</div>
+{% endif %}
+{% endblock %}

@@ -1,0 +1,211 @@
+{% extends "base.html" %}
+{% block title %}Methodology and about · Invoice Reconciliation{% endblock %}
+{% block crumb %}Documentation{% endblock %}
+{% block page_name %}Methodology and about the project{% endblock %}
+
+{% block content %}
+<div class="page-head">
+  <h1>Methodology and about the project</h1>
+  <p class="lede">
+    This page is the in-application summary of the reconciliation rules. The full academic
+    report, user guide and testing notes are in the <code>docs/</code> folder of the project.
+  </p>
+</div>
+
+<div class="grid grid-sidebar">
+  <div class="doc-body stack">
+
+    <section class="card" id="overview">
+      <h2 style="margin-top:0">About the project</h2>
+      <p>
+        <strong>Invoice Reconciliation and Payment Audit System</strong> is an undergraduate
+        mini project that compares an invoice register against a payment transaction file and
+        explains, invoice by invoice, whether it has been settled. It is a data reconciliation
+        and financial audit exercise: record matching, data validation, duplicate detection,
+        aggregation and exception reporting. There is no machine learning in the project, and
+        none is needed - the rules are deterministic and every result can be explained.
+      </p>
+      <p>
+        The application is built with Flask, Pandas and plain HTML/CSS/JavaScript. It keeps no
+        database: uploaded data lives in a temporary per-session folder and is deleted when the
+        session ends or when you clear it.
+      </p>
+      <div class="notice">
+        <svg class="icon"><use href="#i-info"/></svg>
+        <div><strong>Educational scope.</strong> This is not a certified accounting system, an ERP
+          module or a substitute for an auditor. See <a href="#limits">limitations</a>.</div>
+      </div>
+    </section>
+
+    <section class="card" id="workflow">
+      <h2 style="margin-top:0">Workflow</h2>
+      <ol>
+        <li><strong>Upload</strong> the invoice CSV and the payment CSV (independent files, any column names).</li>
+        <li><strong>Validate</strong> - structural checks (extension, size, encodings, delimiter, duplicate
+            headers) and data-quality checks (blank cells, duplicate rows, repeated identifiers).</li>
+        <li><strong>Map</strong> columns to logical fields such as <code>invoice_id</code> and
+            <code>invoice_reference</code>.</li>
+        <li><strong>Configure</strong> tolerance and policy options, then run the engine.</li>
+        <li><strong>Review</strong> the dashboard, the exception worklist and download the reports.</li>
+      </ol>
+    </section>
+
+    <section class="card" id="matching">
+      <h2 style="margin-top:0">Matching rules</h2>
+      <p>Matching is applied in a fixed priority order so the same input always produces the same output.</p>
+      <table>
+        <thead><tr><th style="width:38px">#</th><th>Rule</th><th>Effect</th></tr></thead>
+        <tbody>
+          <tr><td>1</td><td>Duplicate screening</td>
+              <td>A confirmed duplicate transaction ID is never allocated.</td></tr>
+          <tr><td>2</td><td>Exact invoice reference</td>
+              <td>The payment's remittance reference must equal an invoice ID after normalisation
+                  (trim, collapse spaces, ignore case). This is the only rule that creates a match.</td></tr>
+          <tr><td>3</td><td>Uniqueness</td>
+              <td>If the reference matches more than one invoice row, the payment is unmatched
+                  (<code>AMBIGUOUS_INVOICE_REFERENCE</code>).</td></tr>
+          <tr><td>4</td><td>Vendor consistency</td>
+              <td>If both sides carry a vendor and they differ, the payment is held
+                  (<code>VENDOR_MISMATCH</code>) and the invoice needs review.</td></tr>
+          <tr><td>5</td><td>Date sanity</td>
+              <td>A payment dated before the invoice is flagged (advisory only).</td></tr>
+        </tbody>
+      </table>
+      <p class="small muted">
+        Vendor names are <em>never</em> used to create a match, so an approximate or misspelled
+        vendor name can never attach a payment to the wrong invoice. There is no fuzzy matching
+        and no date-window matching.
+      </p>
+    </section>
+
+    <section class="card" id="status">
+      <h2 style="margin-top:0">Status definitions</h2>
+      <p>With <code>paid</code> = sum of eligible allocated payments, <code>amount</code> = invoice amount and
+        <code>tol</code> = the configured tolerance:</p>
+      <table>
+        <thead><tr><th>Status</th><th>Condition</th></tr></thead>
+        <tbody>
+          <tr><td><span class="badge badge-paid">PAID</span></td><td><code>|paid − amount| ≤ tol</code></td></tr>
+          <tr><td><span class="badge badge-partial">PARTIALLY PAID</span></td><td><code>paid &lt; amount − tol</code></td></tr>
+          <tr><td><span class="badge badge-unpaid">UNPAID</span></td><td><code>paid = 0</code> and nothing held</td></tr>
+          <tr><td><span class="badge badge-overpaid">OVERPAID</span></td><td><code>paid &gt; amount + tol</code></td></tr>
+          <tr><td><span class="badge badge-review">REVIEW REQUIRED</span></td>
+              <td>An exception is open on the invoice, or payments are held back</td></tr>
+        </tbody>
+      </table>
+      <p class="small muted">
+        REVIEW REQUIRED takes precedence over any amount-based status. All comparisons use
+        <code>Decimal</code> values quantised to two decimals, so the tolerance test never depends
+        on binary floating-point behaviour.
+      </p>
+    </section>
+
+    <section class="card" id="duplicates">
+      <h2 style="margin-top:0">Duplicate policy</h2>
+      <table>
+        <thead><tr><th>Category</th><th>Detection</th><th>Default treatment</th></tr></thead>
+        <tbody>
+          <tr><td><strong>Confirmed</strong></td>
+              <td>The same transaction ID appears on more than one row (case/space insensitive).</td>
+              <td>The first occurrence in file order is retained; every later occurrence is excluded
+                  from the totals and reported in <code>duplicate_payments.csv</code>.</td></tr>
+          <tr><td><strong>Suspected</strong></td>
+              <td>Different rows share invoice reference, vendor, amount and payment date but carry
+                  different transaction IDs.</td>
+              <td>Default policy <em>hold</em>: excluded from totals, flagged, and the affected invoice
+                  becomes REVIEW REQUIRED. Alternative policy <em>include</em> counts them but keeps
+                  the flag.</td></tr>
+        </tbody>
+      </table>
+      <p class="small muted mb-0">
+        Duplicates are never described as fraud. They are observations that a human must resolve.
+      </p>
+    </section>
+
+    <section class="card" id="normalization">
+      <h2 style="margin-top:0">Normalisation and data rules</h2>
+      <ul class="small">
+        <li>Every CSV column is read as text; identifiers are never converted to numbers, so leading
+            zeros (<code>INV-0007</code>) survive.</li>
+        <li>Comparison keys trim whitespace, collapse inner whitespace and upper-case the identifier;
+            the original value is what you see and what the exports contain.</li>
+        <li>Amounts accept currency symbols, thousands separators and accounting parentheses.
+            Unparsable, negative or zero amounts are flagged; the row is kept and excluded from
+            matching.</li>
+        <li>Dates are parsed against an explicit format list; <code>DD/MM/YYYY</code> versus
+            <code>MM/DD/YYYY</code> is controlled by the configuration option.</li>
+        <li>Invoice IDs that appear twice make every payment referencing them ambiguous; those
+            invoices are flagged and no payment is guessed onto them.</li>
+        <li>No record is ever deleted: invalid and duplicate rows remain in the exports.</li>
+      </ul>
+    </section>
+
+    <section class="card" id="privacy">
+      <h2 style="margin-top:0">Data handling and security</h2>
+      <ul class="small">
+        <li>Uploads are limited to 5 MB and 20,000 rows per file, and rejected if the extension is not <code>.csv</code>.</li>
+        <li>Files are stored under <code>instance/sessions/&lt;session&gt;/</code> - outside the static
+            folder - and are never executed.</li>
+        <li>Each browser session gets its own random workspace; no route can read another session's data,
+            and downloads are tied to the current run id.</li>
+        <li>All state-changing forms are CSRF protected; cookies are HTTP-only with <code>SameSite=Lax</code>.</li>
+        <li>New uploads and new runs delete the previous results, so stale figures cannot appear as current.</li>
+        <li>Session folders expire automatically after 12 hours, and <em>Clear session data</em> deletes
+            everything immediately.</li>
+        <li>Secrets come from the environment (<code>IR_SECRET_KEY</code>) or a locally generated
+            <code>instance/secret_key</code>; none are committed to source control.</li>
+      </ul>
+    </section>
+
+    <section class="card" id="limits">
+      <h2 style="margin-top:0">Limitations</h2>
+      <ul class="small mb-0">
+        <li>Educational tool: not a certified accounting or audit system.</li>
+        <li>Matching requires an invoice reference on the payment; there is no fuzzy, partial or
+            amount-based fallback.</li>
+        <li>Multi-currency reconciliation is not implemented: currency is recorded but not converted.</li>
+        <li>Credit notes, refunds and negative amounts are rejected as invalid rather than netted off.</li>
+        <li>One-to-many invoice structures (one payment covering several invoices) are not supported;
+            such a payment is reported as unmatched or reviewing.</li>
+        <li>No database, no user accounts, no audit log beyond the export files; data is temporary by design.</li>
+        <li>Results depend entirely on the accuracy of the uploaded files.</li>
+      </ul>
+    </section>
+
+    <section class="card" id="stack">
+      <h2 style="margin-top:0">Technology stack</h2>
+      <div class="row">
+        <span class="chip hl">Python 3.11+</span><span class="chip hl">Flask</span>
+        <span class="chip hl">Pandas</span><span class="chip hl">NumPy</span>
+        <span class="chip hl">Jinja2</span><span class="chip hl">Chart.js (bundled)</span>
+        <span class="chip hl">Decimal</span><span class="chip hl">ReportLab (optional)</span>
+        <span class="chip hl">Pytest</span><span class="chip hl">HTML5 / CSS3 / JavaScript</span>
+      </div>
+      <p class="small muted mt-2 mb-0">
+        The dashboard, upload, mapping, exception and download screens are Flask routes rendering
+        Jinja2 templates; the reconciliation engine is a separate service package that can be
+        tested without Flask.
+      </p>
+    </section>
+  </div>
+
+  <aside class="toc card card-tight">
+    <h3 style="font-size:.8rem; text-transform:uppercase; letter-spacing:.08em; color:var(--ink-400)">On this page</h3>
+    <a href="#overview">About the project</a>
+    <a href="#workflow">Workflow</a>
+    <a href="#matching">Matching rules</a>
+    <a href="#status">Status definitions</a>
+    <a href="#duplicates">Duplicate policy</a>
+    <a href="#normalization">Normalisation</a>
+    <a href="#privacy">Data handling</a>
+    <a href="#limits">Limitations</a>
+    <a href="#stack">Technology stack</a>
+    <div class="hr"></div>
+    <p class="tiny muted mb-0">
+      Full documents: <code>README.md</code>, <code>docs/PROJECT_REPORT.md</code>,
+      <code>docs/METHODOLOGY.md</code>, <code>docs/USER_GUIDE.md</code>,
+      <code>docs/TESTING.md</code>, <code>docs/VIVA_QUESTIONS.md</code>.
+    </p>
+  </aside>
+</div>
+{% endblock %}
